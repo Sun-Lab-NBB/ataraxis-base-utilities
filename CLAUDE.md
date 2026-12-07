@@ -98,10 +98,10 @@ management, and common utility functions for all Ataraxis framework projects at 
   The global `console` instance is pre-configured and shared across all Ataraxis framework projects. Includes the
   `track()` and `progress()` progress-bar entry points, `ProgressBar` for tqdm-based progress tracking, `LogLevel` and
   `LogFormats` enumerations, and a `temporarily_enabled()` context manager.
-- **Standalone methods**: Utility functions for list conversion (`ensure_list`), iterable chunking
-  (`chunk_iterable`), error formatting (`error_format`), CPU core resolution (`resolve_worker_count`,
-  `resolve_parallel_job_capacity`), and NumPy byte serialization (`convert_scalar_to_bytes`,
-  `convert_bytes_to_scalar`, `convert_array_to_bytes`, `convert_bytes_to_array`).
+- **Standalone methods**: Utility functions for list conversion (`ensure_list`), iterable chunking (`chunk_iterable`),
+  error formatting (`error_format`), CPU core resolution (`resolve_worker_count`, `resolve_parallel_job_capacity`),
+  NumPy byte serialization (`convert_scalar_to_bytes`, `convert_bytes_to_scalar`, `convert_array_to_bytes`,
+  `convert_bytes_to_array`), and AI agent call guarding for command-line interfaces (`guard_agent_call`).
 - **Library-only distribution**: The package exposes all of its functionality through the importable Python API.
 - **Singleton pattern**: The global `console` instance allows consistent configuration from application entry points.
 
@@ -124,6 +124,7 @@ management, and common utility functions for all Ataraxis framework projects at 
 | `convert_bytes_to_scalar`       | `standalone_methods/standalone_methods.py` | Deserializes uint8 byte arrays to scalars    |
 | `convert_array_to_bytes`        | `standalone_methods/standalone_methods.py` | Serializes NumPy arrays to uint8 bytes       |
 | `convert_bytes_to_array`        | `standalone_methods/standalone_methods.py` | Deserializes uint8 bytes to typed arrays     |
+| `guard_agent_call`              | `standalone_methods/standalone_methods.py` | Refuses agent calls to MCP-replaced commands |
 
 ### Code standards
 

@@ -4,7 +4,7 @@ from popular Python libraries.
 
 from __future__ import annotations
 
-from os import cpu_count
+from os import environ, cpu_count
 import re
 import math
 from typing import TYPE_CHECKING, Any
@@ -16,10 +16,23 @@ import numpy as np
 from ..console import console
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from numpy.typing import NDArray
 
 _DEFAULT_SCALAR_DTYPE: np.dtype[Any] = np.dtype("<i8")
 """The default dtype for scalar byte serialization and deserialization functions."""
+
+_AGENT_MARKERS: tuple[str, ...] = ("CLAUDE_CODE_CHILD_SESSION",)
+"""The environment variables set by AI agent tools in the shells that run the agent's commands. Each marker is absent
+from the agent tool's MCP server processes, so the CLI subprocesses launched by an MCP server never count as agent
+calls."""
+
+_AGENT_OVERRIDE_VARIABLE: str = "ATARAXIS_AGENT_CLI"
+"""The environment variable that lets an AI agent run a command reserved for humans when set to '1'."""
+
+_HELP_FLAGS: frozenset[str] = frozenset({"-h", "--help"})
+"""The flags that request a command's help text, which stays available to AI agents."""
 
 
 def ensure_list(
@@ -368,6 +381,36 @@ def convert_bytes_to_array(
 
     # np.frombuffer rejects a strided array, so a non-contiguous input is compacted before it is reinterpreted.
     return np.frombuffer(np.ascontiguousarray(data), dtype=dtype).copy()
+
+
+def guard_agent_call(server: str, command: str, replacement: str | None, skill: str, arguments: Sequence[str]) -> None:
+    """Refuses an AI agent's call to a command-line interface command replaced by an MCP tool.
+
+    The command runs when no AI agent environment marker is set, when no MCP tool replaces it, or when its arguments
+    request the help text. An agent may also run it by setting the ATARAXIS_AGENT_CLI environment variable to '1' for
+    that call.
+
+    Args:
+        server: The name of the MCP server that provides the replacement tool.
+        command: The full name of the called command, starting with the command-line interface name.
+        replacement: The MCP tool or tools that replace the command, phrased for the refusal message, or None if no MCP
+            tool replaces the command.
+        skill: The name of the skill that documents when an AI agent may run the command.
+        arguments: The arguments passed to the command.
+
+    Raises:
+        PermissionError: If an AI agent calls a command replaced by an MCP tool without setting the override.
+    """
+    if replacement is None or _HELP_FLAGS.intersection(arguments):
+        return
+    if environ.get(_AGENT_OVERRIDE_VARIABLE) == "1" or not any(environ.get(marker) for marker in _AGENT_MARKERS):
+        return
+
+    message = (
+        f"Unable to run the '{command}' command for an AI agent, as the command is reserved for human use. Use "
+        f"{replacement} of the {server} MCP server instead, or consult the '{skill}' skill."
+    )
+    console.error(message=message, error=PermissionError)
 
 
 def _generate_chunks(

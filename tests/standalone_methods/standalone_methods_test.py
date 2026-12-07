@@ -10,6 +10,7 @@ from ataraxis_base_utilities import (
     ensure_list,
     error_format,
     chunk_iterable,
+    guard_agent_call,
     resolve_worker_count,
     convert_array_to_bytes,
     convert_bytes_to_array,
@@ -482,3 +483,71 @@ def test_convert_bytes_to_array_error() -> None:
     wrong_dtype = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64)
     with pytest.raises(TypeError, match="Invalid 'data' type"):
         convert_bytes_to_array(data=wrong_dtype, dtype=np.dtype("<i8"))
+
+
+@pytest.mark.parametrize(
+    "environment, replacement, arguments",
+    [
+        # Humans run every command.
+        ({}, "the set_working_directory_tool tool", ["directory", "/data"]),
+        # An MCP server process carries CLAUDECODE, so the CLI subprocesses it launches run.
+        ({"CLAUDECODE": "1"}, "the set_working_directory_tool tool", ["directory", "/data"]),
+        # An agent runs a command with no MCP replacement.
+        ({"CLAUDE_CODE_CHILD_SESSION": "1"}, None, ["directory", "/data"]),
+        # An agent reads the help text of every command.
+        ({"CLAUDE_CODE_CHILD_SESSION": "1"}, "the set_working_directory_tool tool", ["--help"]),
+        ({"CLAUDE_CODE_CHILD_SESSION": "1"}, "the set_working_directory_tool tool", ["directory", "-h"]),
+        # An agent runs a replaced command when it sets the override.
+        (
+            {"CLAUDE_CODE_CHILD_SESSION": "1", "ATARAXIS_AGENT_CLI": "1"},
+            "the set_working_directory_tool tool",
+            ["directory"],
+        ),
+    ],
+)
+def test_guard_agent_call(
+    monkeypatch: pytest.MonkeyPatch, environment: dict[str, str], replacement: str | None, arguments: list[str]
+) -> None:
+    """Verifies guard_agent_call() lets humans, unreplaced commands, help requests, and overridden agent calls run."""
+    monkeypatch.delenv("CLAUDE_CODE_CHILD_SESSION", raising=False)
+    monkeypatch.delenv("CLAUDECODE", raising=False)
+    monkeypatch.delenv("ATARAXIS_AGENT_CLI", raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    guard_agent_call(
+        server="sollertia-shared-assets",
+        command="slsa configure directory",
+        replacement=replacement,
+        skill="assets:cli-reference",
+        arguments=arguments,
+    )
+
+
+@pytest.mark.parametrize(
+    "marker, value, override",
+    [
+        ("CLAUDE_CODE_CHILD_SESSION", "1", None),
+        ("CLAUDE_CODE_CHILD_SESSION", "1", "0"),
+        ("CLAUDE_CODE_CHILD_SESSION", "1", ""),
+    ],
+)
+def test_guard_agent_call_error(monkeypatch: pytest.MonkeyPatch, marker: str, value: str, override: str | None) -> None:
+    """Verifies guard_agent_call() refuses an agent's call to a replaced command unless the override is '1'."""
+    monkeypatch.delenv("CLAUDE_CODE_CHILD_SESSION", raising=False)
+    monkeypatch.setenv(marker, value)
+    monkeypatch.delenv("ATARAXIS_AGENT_CLI", raising=False)
+    if override is not None:
+        monkeypatch.setenv("ATARAXIS_AGENT_CLI", override)
+    message = (
+        "Unable to run the 'slsa configure directory' command for an AI agent, as the command is reserved for human "
+        "use. Use the set_working_directory_tool tool of the sollertia-shared-assets MCP server instead, or consult "
+        "the 'assets:cli-reference' skill."
+    )
+    with pytest.raises(PermissionError, match=error_format(message)):
+        guard_agent_call(
+            server="sollertia-shared-assets",
+            command="slsa configure directory",
+            replacement="the set_working_directory_tool tool",
+            skill="assets:cli-reference",
+            arguments=["directory", "/data"],
+        )

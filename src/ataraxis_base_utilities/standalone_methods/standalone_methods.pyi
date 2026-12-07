@@ -1,5 +1,5 @@
 from typing import Any
-from collections.abc import Generator
+from collections.abc import Sequence, Generator
 
 import numpy as np
 from numpy.typing import NDArray as NDArray
@@ -7,6 +7,9 @@ from numpy.typing import NDArray as NDArray
 from ..console import console as console
 
 _DEFAULT_SCALAR_DTYPE: np.dtype[Any]
+_AGENT_MARKERS: tuple[str, ...]
+_AGENT_OVERRIDE_VARIABLE: str
+_HELP_FLAGS: frozenset[str]
 
 def ensure_list(input_item: Any) -> list[Any]: ...
 def chunk_iterable(
@@ -21,6 +24,9 @@ def convert_scalar_to_bytes(
 def convert_bytes_to_scalar(data: NDArray[np.uint8], dtype: np.dtype[Any] = ...) -> int | float | bool: ...
 def convert_array_to_bytes(array: NDArray[Any]) -> NDArray[np.uint8]: ...
 def convert_bytes_to_array(data: NDArray[np.uint8], dtype: np.dtype[Any]) -> NDArray[Any]: ...
+def guard_agent_call(
+    server: str, command: str, replacement: str | None, skill: str, arguments: Sequence[str]
+) -> None: ...
 def _generate_chunks(
     iterable: NDArray[Any] | tuple[Any, ...] | list[Any], chunk_size: int
 ) -> Generator[tuple[Any, ...] | NDArray[Any], None, None]: ...
